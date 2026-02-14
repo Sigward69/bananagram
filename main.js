@@ -10,28 +10,35 @@ function createWindow() {
     minHeight: 600,
     titleBarStyle: 'hidden',
     titleBarOverlay: {
-      color: '#ffffff',
-      symbolColor: '#3390ec',
+      color: '#17212b',
+      symbolColor: '#ffffff',
       height: 32
     },
     webPreferences: {
       nodeIntegration: true,
       contextIsolation: false,
+      webSecurity: false // Allow loading local resources in dev if needed
     }
   });
 
   // Handle getDisplayMedia source selection for Electron
   win.webContents.session.setDisplayMediaRequestHandler((request, callback) => {
     desktopCapturer.getSources({ types: ['screen', 'window'] }).then((sources) => {
-      // In a real app, you might show a dialog to let the user pick a specific screen/window.
-      // For this implementation, we select the first available screen.
       if (sources.length > 0) {
         callback({ video: sources[0], audio: 'loopback' });
       }
     });
   });
 
-  win.loadFile('index.html');
+  // Load the built application
+  // In development, you might want to load http://localhost:5173
+  // But for the EXE build request, we load the dist file.
+  const indexPath = path.join(__dirname, 'dist', 'index.html');
+  
+  win.loadFile(indexPath).catch(() => {
+    // Fallback for dev without build, though TSX won't work natively
+    console.log("Could not find dist/index.html. Run 'npm run build' first.");
+  });
 }
 
 app.whenReady().then(() => {

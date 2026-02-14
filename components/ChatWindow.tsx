@@ -1,234 +1,394 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Chat, Message, ThemeConfig, CallType } from '../types.ts';
-import { LocalDB } from '../services/database.ts';
+import { StickerPicker } from './StickerPicker.tsx';
 
 interface ChatWindowProps {
   chat: Chat;
   messages: Message[];
-  onSendMessage: (text: string, image?: string, audio?: string, video?: string) => void;
+  onSendMessage: (text: string, image?: string, audio?: string, video?: string, options?: any) => void;
+  onTranslateMessage: (msgId: string) => void;
   onStartCall: (type: CallType) => void;
   isTyping: boolean;
   theme: ThemeConfig;
   t: any;
+  settings: any;
 }
 
-const VideoNotePlayer: React.FC<{ src: string }> = ({ src }) => {
-  const videoRef = useRef<HTMLVideoElement>(null);
+const AudioPlayer: React.FC<{ src: string; theme: ThemeConfig }> = ({ src, theme }) => {
+  const audioRef = useRef<HTMLAudioElement>(null);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [duration, setDuration] = useState(0);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+
+    const updateProgress = () => setProgress((audio.currentTime / audio.duration) * 100);
+    const setAudioDuration = () => setDuration(audio.duration);
+    const handleEnded = () => { setIsPlaying(false); setProgress(0); };
+
+    audio.addEventListener('timeupdate', updateProgress);
+    audio.addEventListener('loadedmetadata', setAudioDuration);
+    audio.addEventListener('ended', handleEnded);
+
+    return () => {
+      audio.removeEventListener('timeupdate', updateProgress);
+      audio.removeEventListener('loadedmetadata', setAudioDuration);
+      audio.removeEventListener('ended', handleEnded);
+    };
+  }, [src]);
 
   const togglePlay = () => {
-    if (!videoRef.current) return;
+    if (!audioRef.current) return;
     if (isPlaying) {
-      videoRef.current.pause();
+      audioRef.current.pause();
     } else {
-      videoRef.current.play();
+      audioRef.current.play();
     }
     setIsPlaying(!isPlaying);
   };
 
-  return (
-    <div className="relative w-48 h-48 md:w-56 md:h-56 rounded-full overflow-hidden border-4 border-[#3390ec]/30 shadow-2xl bg-black group cursor-pointer" onClick={togglePlay}>
-      <video ref={videoRef} src={src} loop muted={!isPlaying} playsInline className="w-full h-full object-cover" />
-      {!isPlaying && (
-        <div className="absolute inset-0 flex items-center justify-center bg-black/20 group-hover:bg-black/10 transition-all">
-          <div className="w-12 h-12 bg-white/20 backdrop-blur-md rounded-full flex items-center justify-center text-white">
-            <svg className="w-6 h-6 ml-1" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" /></svg>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-};
-
-const AudioPlayer: React.FC<{ src: string }> = ({ src }) => {
-  const [playing, setPlaying] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const audioRef = useRef<HTMLAudioElement>(null);
-
-  const togglePlay = () => {
-    if (!audioRef.current) return;
-    if (playing) audioRef.current.pause();
-    else audioRef.current.play();
-    setPlaying(!playing);
+  const formatTime = (time: number) => {
+    if (isNaN(time)) return "0:00";
+    const min = Math.floor(time / 60);
+    const sec = Math.floor(time % 60);
+    return `${min}:${sec.toString().padStart(2, '0')}`;
   };
 
-  const onTimeUpdate = () => {
-    if (!audioRef.current || !audioRef.current.duration) return;
-    setProgress((audioRef.current.currentTime / audioRef.current.duration) * 100);
-  };
-
-  const onEnded = () => { setPlaying(false); setProgress(0); };
-
   return (
-    <div className="flex items-center gap-3 py-2 px-1 w-full min-w-[180px]">
-      <audio ref={audioRef} src={src} onTimeUpdate={onTimeUpdate} onEnded={onEnded} className="hidden" />
-      <button onClick={togglePlay} className="w-10 h-10 flex-shrink-0 bg-[#3390ec] rounded-full flex items-center justify-center text-white shadow-lg transition-all active:scale-95">
-        {playing ? (
-          <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 012 0v4a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" /></svg>
+    <div className="flex items-center gap-3 min-w-[240px] select-none">
+      <audio ref={audioRef} src={src} preload="metadata" />
+      
+      <button 
+        onClick={togglePlay}
+        style={{ backgroundColor: theme.color }}
+        className="w-10 h-10 rounded-full flex items-center justify-center text-white shadow-lg hover:brightness-110 transition-all active:scale-95 flex-shrink-0"
+      >
+        {isPlaying ? (
+          <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M6 4h4v16H6V4zm8 0h4v16h-4V4z" /></svg>
         ) : (
-          <svg className="w-5 h-5 ml-0.5" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" /></svg>
+          <svg className="w-4 h-4 translate-x-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
         )}
       </button>
-      <div className="flex-grow flex flex-col gap-1.5">
-        <div className="relative w-full h-1 bg-white/10 rounded-full overflow-hidden">
-          <div className="absolute top-0 left-0 h-full bg-[#3390ec]" style={{ width: `${progress}%` }} />
+
+      <div className="flex-grow flex flex-col gap-1">
+        <div className="relative h-8 flex items-center">
+           {/* Fake waveform visual */}
+           <div className="flex items-end gap-[2px] h-full w-full opacity-50 mask-image-gradient">
+              {Array.from({ length: 30 }).map((_, i) => (
+                <div 
+                  key={i} 
+                  className={`w-1 rounded-full transition-all duration-300 ${i/30 * 100 < progress ? 'bg-white' : 'bg-white/30'}`}
+                  style={{ 
+                    height: `${Math.max(20, Math.random() * 100)}%`,
+                    backgroundColor: i/30 * 100 < progress ? theme.color : undefined
+                  }} 
+                />
+              ))}
+           </div>
         </div>
-        <div className="flex justify-between items-center text-[9px] font-black uppercase tracking-widest text-white/40">
-           <span>Voice Clip</span>
-           <span>{audioRef.current?.duration ? `${Math.floor(audioRef.current.duration)}s` : '--'}</span>
+        <div className="flex justify-between text-[10px] font-medium opacity-70">
+          <span>{formatTime(audioRef.current?.currentTime || 0)}</span>
+          <span>{formatTime(duration)}</span>
         </div>
       </div>
     </div>
   );
 };
 
-const COMMON_EMOJIS = ['😀', '😃', '😄', '😁', '😅', '😂', '🤣', '😊', '😇', '🙂', '🙃', '😉', '😌', '😍', '🥰', '😘', '😗', '😙', '😚', '😋', '😛', '😝', '😜', '🤪', '🤨', '🧐', '🤓', '😎', '🤩', '🥳', '😏', '😒', '😞', '😔', '😟', '😕', '🙁', '☹️', '😣', '😖', '😫', '😩', '🥺', '😢', '😭', '😤', '😠', '😡', '🤬', '🤯', '😳', '🥵', '🥶', '😱', '😨', '😰', '😥', '😓', '🤗', '🤔', '🤭', '🤫', '🤥', '😶'];
-const DEFAULT_STICKERS = ['https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExOHp1cW04Z3p5Z3p5Z3p5Z3p5Z3p5Z3p5Z3p5Z3p5Z3p5JmVwPXYxX2ludGVybmFsX2dpZl9ieV9pZCZjdD1z/IEpU1H7U40yO1R1zXp/giphy.gif', 'https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExOHp1cW04Z3p5Z3p5Z3p5Z3p5Z3p5Z3p5Z3p5Z3p5Z3p5JmVwPXYxX2ludGVybmFsX2dpZl9ieV9pZCZjdD1z/3o7TKMGpxo7NvxC34I/giphy.gif', 'https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExOHp1cW04Z3p5Z3p5Z3p5Z3p5Z3p5Z3p5Z3p5Z3p5Z3p5JmVwPXYxX2ludGVybmFsX2dpZl9ieV9pZCZjdD1z/l2JhORT5IFL6EDxia/giphy.gif', 'https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExOHp1cW04Z3p5Z3p5Z3p5Z3p5Z3p5Z3p5Z3p5Z3p5Z3p5JmVwPXYxX2ludGVybmFsX2dpZl9ieV9pZCZjdD1z/3o7TKVUn7iM8FMEU24/giphy.gif'];
-const BANANA_GIFS = ['https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExNHVpZ3h4c3p5Z3p5Z3p5Z3p5Z3p5Z3p5Z3p5Z3p5Z3p5JmVwPXYxX2ludGVybmFsX2dpZl9ieV9pZCZjdD1n/1uPiY3pOnpI0K5aC0U/giphy.gif', 'https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExNHVpZ3h4c3p5Z3p5Z3p5Z3p5Z3p5Z3p5Z3p5Z3p5Z3p5JmVwPXYxX2ludGVybmFsX2dpZl9ieV9pZCZjdD1n/IB9foBA4PVkKA/giphy.gif', 'https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExNHVpZ3h4c3p5Z3p5Z3p5Z3p5Z3p5Z3p5Z3p5Z3p5Z3p5JmVwPXYxX2ludGVybmFsX2dpZl9ieV9pZCZjdD1n/mPOGx4hmsqcKI/giphy.gif', 'https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExNHVpZ3h4c3p5Z3p5Z3p5Z3p5Z3p5Z3p5Z3p5Z3p5Z3p5JmVwPXYxX2ludGVybmFsX2dpZl9ieV9pZCZjdD1n/9f8v8u5y4E5O/giphy.gif'];
-
-export const ChatWindow: React.FC<ChatWindowProps> = ({ chat, messages, onSendMessage, onStartCall, isTyping, theme, t }) => {
+export const ChatWindow: React.FC<ChatWindowProps> = ({ chat, messages, onSendMessage, onTranslateMessage, onStartCall, isTyping, theme, t, settings }) => {
   const [inputText, setInputText] = useState('');
-  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
-  const [activeTab, setActiveTab] = useState<'emoji' | 'sticker' | 'gif'>('emoji');
-  const [customStickers, setCustomStickers] = useState<{id: string, url: string}[]>([]);
-  const [recordingMode, setRecordingMode] = useState<'audio' | 'video'>('audio');
+  const [translatingIds, setTranslatingIds] = useState<Set<string>>(new Set());
+  const [showPicker, setShowPicker] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
-  const [recordingTime, setRecordingTime] = useState(0);
+  const [recordingDuration, setRecordingDuration] = useState(0);
   
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
-  const recordingIntervalRef = useRef<number | null>(null);
-  const videoPreviewRef = useRef<HTMLVideoElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const emojiPickerRef = useRef<HTMLDivElement>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const timerRef = useRef<number | null>(null);
+  const isCancelledRef = useRef(false);
 
-  useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
-  }, [messages, isTyping]);
-
-  useEffect(() => { setCustomStickers(LocalDB.getStickers()); }, []);
+  useEffect(() => { scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' }); }, [messages, isTyping]);
 
   const startRecording = async () => {
     try {
-      const constraints = { audio: true, video: recordingMode === 'video' ? { width: 480, height: 480, facingMode: 'user' } : false };
-      const stream = await navigator.mediaDevices.getUserMedia(constraints);
-      streamRef.current = stream;
-      if (recordingMode === 'video' && videoPreviewRef.current) videoPreviewRef.current.srcObject = stream;
-      const options = { mimeType: recordingMode === 'video' ? 'video/webm;codecs=vp8,opus' : 'audio/webm' };
-      const mediaRecorder = new MediaRecorder(stream, options);
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mediaRecorder = new MediaRecorder(stream);
       mediaRecorderRef.current = mediaRecorder;
-      chunksRef.current = [];
-      mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
+      audioChunksRef.current = [];
+      isCancelledRef.current = false;
+
+      mediaRecorder.ondataavailable = (event) => {
+        if (event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      };
+
       mediaRecorder.onstop = async () => {
-        const blob = new Blob(chunksRef.current, { type: options.mimeType });
+        if (isCancelledRef.current) {
+           stream.getTracks().forEach(track => track.stop());
+           return;
+        }
+
+        const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
         const reader = new FileReader();
-        reader.readAsDataURL(blob);
+        reader.readAsDataURL(audioBlob);
         reader.onloadend = () => {
-          const base64Data = reader.result as string;
-          if (recordingMode === 'video') onSendMessage('', undefined, undefined, base64Data);
-          else onSendMessage('', undefined, base64Data);
+          const base64Audio = reader.result as string;
+          if (base64Audio) {
+            onSendMessage('', undefined, base64Audio);
+          }
         };
         stream.getTracks().forEach(track => track.stop());
       };
+
       mediaRecorder.start();
       setIsRecording(true);
-      setRecordingTime(0);
-      recordingIntervalRef.current = window.setInterval(() => setRecordingTime(p => p + 1), 1000);
-    } catch (err) { console.error('Recording error:', err); }
+      setRecordingDuration(0);
+      timerRef.current = window.setInterval(() => {
+        setRecordingDuration(prev => prev + 1);
+      }, 1000);
+
+    } catch (err) {
+      console.error("Error accessing microphone:", err);
+      alert("Could not access microphone. Please check permissions.");
+    }
   };
 
-  const stopRecording = (shouldSend: boolean) => {
-    if (!mediaRecorderRef.current) return;
-    if (recordingIntervalRef.current) { clearInterval(recordingIntervalRef.current); recordingIntervalRef.current = null; }
-    if (!shouldSend) { mediaRecorderRef.current.onstop = () => { streamRef.current?.getTracks().forEach(t => t.stop()); }; }
-    mediaRecorderRef.current.stop();
+  const stopRecording = () => {
+    if (timerRef.current) clearInterval(timerRef.current);
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      mediaRecorderRef.current.stop();
+    }
     setIsRecording(false);
-    setRecordingTime(0);
+    setRecordingDuration(0);
   };
 
-  const handleSend = () => { if (inputText.trim()) { onSendMessage(inputText); setInputText(''); setShowEmojiPicker(false); } };
-  const toggleRecordingMode = () => { if (!isRecording) setRecordingMode(p => p === 'audio' ? 'video' : 'audio'); };
+  const cancelRecording = () => {
+    isCancelledRef.current = true;
+    stopRecording();
+  };
+
+  const triggerTranslation = async (msgId: string) => {
+    setTranslatingIds(prev => new Set(prev).add(msgId));
+    await onTranslateMessage(msgId);
+    setTranslatingIds(prev => {
+      const next = new Set(prev);
+      next.delete(msgId);
+      return next;
+    });
+  };
+
+  const handlePickerSelect = (content: string, type: 'emoji' | 'sticker' | 'gif') => {
+    if (type === 'emoji') {
+      setInputText(prev => prev + content);
+    } else {
+      onSendMessage('', content, undefined, undefined, { stickerPack: type === 'sticker' }); 
+      setShowPicker(false);
+    }
+  };
+
+  const formatDuration = (sec: number) => {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${m}:${s.toString().padStart(2, '0')}`;
+  };
+
+  const renderStatusIcon = (msg: Message) => {
+    const status = msg.status || (msg.isRead ? 'read' : 'sent');
+    if (status === 'sending') return <svg className="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>;
+    if (status === 'read') return <svg style={{ color: theme.color }} className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M0.41,13.41L6,19L7.41,17.58L1.83,12M22.24,5.58L11.66,16.17L7.5,12L6.07,13.41L11.66,19L23.66,7M18,7L16.59,5.58L10.24,11.93L11.66,13.34L18,7Z" /></svg>;
+    return <svg className="w-3.5 h-3.5 text-white/60" viewBox="0 0 24 24" fill="currentColor"><path d="M0.41,13.41L6,19L7.41,17.58L1.83,12M22.24,5.58L11.66,16.17L7.5,12L6.07,13.41L11.66,19L23.66,7M18,7L16.59,5.58L10.24,11.93L11.66,13.34L18,7Z" /></svg>;
+  };
 
   return (
     <div className="flex flex-col h-full relative z-10">
       {/* Header */}
-      <div className="bg-[#17212b]/70 backdrop-blur-2xl px-6 py-4 flex items-center justify-between border-b border-white/5 shadow-xl sticky top-0 z-50">
+      <div className="bg-[#17212b]/70 backdrop-blur-2xl px-6 py-4 flex items-center justify-between border-b border-white/5 shadow-xl">
         <div className="flex items-center gap-4">
-          <img src={chat.avatar} className="w-11 h-11 rounded-full object-cover border-2 border-[#3390ec]/30 shadow-lg" />
+          <img src={chat.avatar} className="w-11 h-11 rounded-full object-cover border-2 border-white/10" style={{ borderColor: `${theme.color}4D` }} />
           <div className="flex flex-col">
-            <span className="font-black text-white text-base tracking-tight leading-none">{chat.name}</span>
-            <span className={`text-[10px] font-bold uppercase tracking-widest mt-1 ${isTyping ? 'text-green-400 animate-pulse' : 'text-[#3390ec]'}`}>{isTyping ? t.typing : t.online}</span>
+            <span className="font-black text-white text-base leading-none">{chat.name}</span>
+            <span style={{ color: isTyping ? '#4ade80' : theme.color }} className={`text-[10px] font-bold uppercase tracking-widest mt-1 ${isTyping ? 'animate-pulse' : ''}`}>
+              {isTyping ? t.typing : t.online}
+            </span>
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <button onClick={() => onStartCall('voice')} className="p-2.5 rounded-2xl hover:bg-white/5 text-[#3390ec] transition-all active:scale-90">
+           <button 
+            onClick={() => onStartCall('voice')} 
+            style={{ color: theme.color }}
+            className="p-2.5 rounded-2xl hover:bg-white/5 transition-all active:scale-90"
+          >
              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" /></svg>
           </button>
         </div>
       </div>
 
-      {/* Message Area */}
+      {/* Messages */}
       <div ref={scrollRef} className="flex-grow overflow-y-auto p-6 space-y-4 custom-scrollbar">
         <div className="max-w-3xl mx-auto space-y-4">
           {messages.map((msg) => (
             <div key={msg.id} className={`flex items-end gap-3 ${msg.senderId === 'me' ? 'flex-row-reverse' : 'flex-row'}`}>
-              <div className={`px-4 py-2.5 rounded-3xl text-sm shadow-xl border border-white/5 max-w-[80%] ${msg.senderId === 'me' ? 'bg-[#2b5278] text-white rounded-br-none' : 'bg-[#182533]/90 text-white rounded-bl-none'}`}>
-                 {msg.image && <img src={msg.image} className="max-w-[200px] rounded-2xl mb-2" />}
-                 {msg.audio && <AudioPlayer src={msg.audio} />}
-                 {msg.video && <VideoNotePlayer src={msg.video} />}
-                 {msg.text && <p className="leading-relaxed font-medium">{msg.text}</p>}
-                 <div className="text-[9px] mt-1.5 opacity-60 text-right uppercase">{new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+              <div className={`px-4 py-2 bg-transparent rounded-3xl text-sm max-w-[80%] flex flex-col relative ${msg.senderId === 'me' ? 'items-end' : 'items-start'}`}>
+                <div className={`px-4 py-2.5 rounded-[1.5rem] shadow-xl ${msg.senderId === 'me' ? 'bg-[#2b5278] text-white rounded-br-none' : 'bg-[#182533]/90 text-white rounded-bl-none'}`}>
+                  {msg.image && (
+                    <img 
+                      src={msg.image} 
+                      className={`rounded-2xl mb-2 ${msg.text ? '' : 'max-w-64'}`} 
+                      alt="Content" 
+                    />
+                  )}
+                  {msg.video && <video src={msg.video} controls className="max-w-full rounded-2xl mb-2" />}
+                  
+                  {msg.audio && (
+                    <div className="mb-1">
+                      <AudioPlayer src={msg.audio} theme={theme} />
+                    </div>
+                  )}
+                  
+                  <div className="relative group min-w-[60px]">
+                    {msg.translatedText ? (
+                      <div className="space-y-1">
+                        <p className="leading-relaxed whitespace-pre-wrap">{msg.translatedText}</p>
+                        <p className="text-[10px] opacity-40 italic border-t border-white/5 pt-1">{msg.text}</p>
+                      </div>
+                    ) : (
+                      msg.text && <p className="leading-relaxed whitespace-pre-wrap">{msg.text}</p>
+                    )}
+
+                    {!msg.stickerPack && msg.text && !msg.translatedText && (
+                      <button 
+                        onClick={() => triggerTranslation(msg.id)}
+                        disabled={translatingIds.has(msg.id)}
+                        className={`absolute -top-3 -right-3 p-1.5 bg-[#17212b] border border-white/10 rounded-full shadow-lg transition-transform hover:scale-110 z-10`}
+                        title="Translate"
+                      >
+                        {translatingIds.has(msg.id) ? (
+                          <div style={{ borderColor: theme.color }} className="w-3 h-3 border-2 border-t-transparent rounded-full animate-spin" />
+                        ) : (
+                          <svg style={{ color: theme.color }} className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5h12M9 3v2m1.048 9.5A18.022 18.022 0 016.412 9m6.088 9h7M11 21l5-10 5 10M12.751 5C11.783 10.77 8.07 15.61 3 18.129" /></svg>
+                        )}
+                      </button>
+                    )}
+
+                    {/* Time & Status */}
+                    <div className="flex items-center justify-end gap-1.5 mt-1 -mr-1 opacity-60 text-[10px] leading-none select-none">
+                      <span>{new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}</span>
+                      {msg.senderId === 'me' && renderStatusIcon(msg)}
+                    </div>
+                  </div>
+
+                  {msg.sources && msg.sources.length > 0 && (
+                    <div className="mt-3 pt-2 border-t border-white/5 flex flex-wrap gap-2">
+                      {msg.sources.map((s, i) => (
+                        <a key={i} href={s.uri} target="_blank" rel="noreferrer" className="text-[10px] bg-white/5 px-2 py-1 rounded hover:bg-white/10">{s.title}</a>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           ))}
         </div>
       </div>
 
+      {showPicker && (
+        <div className="absolute bottom-[90px] left-0 right-0 z-50 px-6 max-w-3xl mx-auto">
+          <StickerPicker 
+            onSelect={handlePickerSelect} 
+            theme={theme} 
+            t={t}
+            onClose={() => setShowPicker(false)}
+          />
+        </div>
+      )}
+
       {/* Input Area */}
       <div className="p-6 pt-2 bg-transparent relative">
-        {isRecording && recordingMode === 'video' && (
-          <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-[70] animate-in zoom-in-50">
-            <div className="w-48 h-48 rounded-full overflow-hidden border-4 border-red-500 shadow-2xl bg-black">
-              <video ref={videoPreviewRef} autoPlay muted playsInline className="w-full h-full object-cover scale-x-[-1]" />
+        <div className="max-w-3xl mx-auto flex flex-col gap-2">
+          
+          <div className="flex items-center gap-3 bg-[#17212b]/80 backdrop-blur-3xl p-2 rounded-[2rem] border border-white/5 relative overflow-hidden transition-all duration-300">
+            
+            {/* Recording UI Overlay */}
+            {isRecording ? (
+              <div className="absolute inset-0 z-20 bg-[#17212b] flex items-center justify-between px-4 animate-in fade-in slide-in-from-bottom-2">
+                <div className="flex items-center gap-4">
+                  <div className="w-3 h-3 rounded-full bg-red-500 animate-pulse shadow-[0_0_10px_rgba(239,68,68,0.5)]" />
+                  <span className="font-mono font-bold text-white tracking-widest">{formatDuration(recordingDuration)}</span>
+                </div>
+                
+                {/* Visualizer Animation */}
+                <div className="flex items-center gap-1 h-8 opacity-50">
+                   {[1,2,3,4,5,4,3,2,1,2,3,4].map((h, i) => (
+                     <div key={i} className="w-1 bg-white rounded-full animate-pulse" style={{ height: `${h * 4}px`, animationDelay: `${i * 0.1}s` }} />
+                   ))}
+                </div>
+
+                <button 
+                   onClick={cancelRecording}
+                   className="text-red-400 text-xs font-black uppercase tracking-widest hover:text-red-300 transition-colors px-4 py-2 hover:bg-red-500/10 rounded-xl"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : null}
+
+            {/* Standard Input */}
+            <button 
+              onClick={() => setShowPicker(!showPicker)}
+              className={`p-3 rounded-full transition-all flex-shrink-0 ${showPicker ? 'bg-[#3390ec]/20' : 'hover:bg-white/5'}`}
+            >
+              <span className="text-xl filter drop-shadow-md">🍌</span>
+            </button>
+
+            <textarea
+              rows={1} value={inputText} onChange={e => setInputText(e.target.value)}
+              placeholder={t.placeholder}
+              className="flex-grow bg-transparent border-none focus:ring-0 text-white py-3 px-2 resize-none"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  onSendMessage(inputText);
+                  setInputText('');
+                  setShowPicker(false);
+                }
+              }}
+            />
+            
+            <div className="flex items-center gap-2 pr-1 relative z-30">
+              {inputText.trim() ? (
+                <button 
+                  onClick={() => { onSendMessage(inputText); setInputText(''); setShowPicker(false); }} 
+                  style={{ backgroundColor: theme.color }}
+                  className="p-3.5 text-white rounded-full shadow-lg hover:brightness-110 active:scale-95 transition-all"
+                >
+                  <svg className="w-5 h-5 translate-x-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+                  </svg>
+                </button>
+              ) : (
+                <button 
+                  onMouseDown={startRecording}
+                  onMouseUp={stopRecording}
+                  onMouseLeave={stopRecording} // Safety catch if they drag out
+                  onTouchStart={startRecording}
+                  onTouchEnd={stopRecording}
+                  style={{ backgroundColor: isRecording ? '#ef4444' : theme.color }}
+                  className={`p-3.5 text-white rounded-full shadow-lg hover:brightness-110 active:scale-95 transition-all duration-300 ${isRecording ? 'scale-125 shadow-[0_0_20px_rgba(239,68,68,0.4)]' : ''}`}
+                >
+                  {isRecording ? (
+                    <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" /></svg>
+                  ) : (
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" /></svg>
+                  )}
+                </button>
+              )}
             </div>
           </div>
-        )}
-        <div className="max-w-3xl mx-auto flex items-center gap-3 bg-[#17212b]/80 backdrop-blur-3xl p-2 rounded-[2rem] border border-white/5 shadow-2xl relative">
-          {isRecording ? (
-            <div className="flex-grow flex items-center justify-between px-4 py-2">
-              <div className="flex items-center gap-4">
-                <div className="w-3 h-3 bg-red-500 rounded-full animate-pulse" />
-                <span className="text-white font-mono font-black text-sm">{recordingTime}s</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <button onClick={() => stopRecording(false)} className="p-3 text-red-400">Cancel</button>
-                <button onClick={() => stopRecording(true)} className="p-3 bg-[#3390ec] text-white rounded-full">Send</button>
-              </div>
-            </div>
-          ) : (
-            <>
-              <button onClick={() => setShowEmojiPicker(!showEmojiPicker)} className="p-3 text-2xl">🍌</button>
-              <textarea
-                rows={1}
-                value={inputText}
-                onChange={(e) => setInputText(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), handleSend())}
-                placeholder={t.placeholder}
-                className="flex-grow bg-transparent border-none focus:ring-0 text-white py-3 px-1 resize-none"
-              />
-              <div className="flex items-center gap-2 pr-1">
-                {!inputText.trim() ? (
-                  <button onClick={startRecording} onContextMenu={(e) => { e.preventDefault(); toggleRecordingMode(); }} className="p-3.5 text-[#3390ec]">
-                    {recordingMode === 'audio' ? '🎤' : '🎥'}
-                  </button>
-                ) : (
-                  <button onClick={handleSend} className="p-3.5 bg-[#3390ec] text-white rounded-full">Send</button>
-                )}
-              </div>
-            </>
-          )}
         </div>
       </div>
     </div>

@@ -1,16 +1,20 @@
 
 import alasql from 'alasql';
-import { User, Message } from '../types.ts';
+import { User, Message, Sticker } from '../types.ts';
 
-// Настройка AlaSQL для работы в браузере
+// Configure AlaSQL
 alasql.options.autocommit = true;
 
 /**
- * Инициализация SQL базы данных
+ * Initialize the database with persistence
  */
 const initDB = () => {
   try {
-    // 1. Создаем таблицы
+    alasql('CREATE localStorage DATABASE IF NOT EXISTS bananadb');
+    alasql('ATTACH localStorage DATABASE bananadb');
+    alasql('USE bananadb');
+
+    // Create tables in the persistent database
     alasql(`
       CREATE TABLE IF NOT EXISTS users (
         id STRING PRIMARY KEY, 
@@ -29,13 +33,19 @@ const initDB = () => {
         image STRING, 
         audio STRING,
         video STRING,
+        stickerPack STRING,
+        sources STRING,
         isAi BOOLEAN,
-        reactions STRING
+        isRead BOOLEAN,
+        status STRING,
+        reactions STRING,
+        translatedText STRING
       );
       
       CREATE TABLE IF NOT EXISTS stickers (
         id STRING PRIMARY KEY, 
-        url STRING
+        url STRING,
+        category STRING
       );
       
       CREATE TABLE IF NOT EXISTS app_session (
@@ -44,67 +54,41 @@ const initDB = () => {
         lastLogin INT
       );
     `);
-
-    // 2. Загружаем данные из localStorage (если есть)
-    loadTableFromStorage('users', 'bananadb_users');
-    loadTableFromStorage('stickers', 'bananadb_stickers');
-    loadTableFromStorage('messages', 'bananadb_messages');
     
-    console.log('✅ BananaSQL Database Initialized');
+    console.log('✅ Bananagram Persistent Database Ready');
   } catch (e) {
-    console.error('❌ SQL Init Error:', e);
+    console.error('❌ Database Initialization Error:', e);
+    alasql('CREATE DATABASE bananadb');
+    alasql('USE bananadb');
   }
 };
 
-/**
- * Вспомогательная функция для загрузки данных из хранилища в SQL
- */
-const loadTableFromStorage = (tableName: string, storageKey: string) => {
-  const saved = localStorage.getItem(storageKey);
-  if (saved) {
-    try {
-      const data = JSON.parse(saved);
-      if (Array.isArray(data) && data.length > 0) {
-        alasql(`INSERT INTO ${tableName} SELECT * FROM ?`, [data]);
-      }
-    } catch (e) {
-      console.error(`Failed to load ${tableName}:`, e);
-    }
-  }
-};
-
-/**
- * Синхронизация SQL таблицы с localStorage
- */
-const syncToStorage = (tableName: string, storageKey: string) => {
-  try {
-    const data = alasql(`SELECT * FROM ${tableName}`);
-    localStorage.setItem(storageKey, JSON.stringify(data));
-  } catch (e) {
-    console.error(`Sync error for ${tableName}:`, e);
-  }
-};
-
-// Инициализируем при загрузке модуля
+// Execute initialization immediately
 initDB();
 
 export const LocalDB = {
   // --- USERS ---
   getUsers(): Record<string, any> {
-    const res = alasql('SELECT * FROM users') as any[];
-    const map: Record<string, any> = {};
-    res.forEach(u => {
-      map[u.username.toLowerCase()] = {
-        password: u.password,
-        user: { id: u.id, name: u.username, avatar: u.avatar, status: u.status }
-      };
-    });
-    return map;
+    try {
+      const res = alasql('SELECT * FROM users') as any[];
+      const map: Record<string, any> = {};
+      res.forEach(u => {
+        if (u.username) {
+          map[u.username.toLowerCase()] = {
+            password: u.password,
+            user: { id: u.id, name: u.username, avatar: u.avatar, status: u.status }
+          };
+        }
+      });
+      return map;
+    } catch (e) { return {}; }
   },
 
   userExists(username: string): boolean {
-    const res = alasql('SELECT COLUMN id FROM users WHERE LOWER(username) = ?', [username.toLowerCase()]) as any[];
-    return res.length > 0;
+    try {
+      const res = alasql('SELECT id FROM users WHERE LOWER(username) = ?', [username.toLowerCase()]) as any[];
+      return res.length > 0;
+    } catch (e) { return false; }
   },
 
   saveUser(username: string, entry: { password: string, user: User }) {
@@ -113,20 +97,29 @@ export const LocalDB = {
       alasql('INSERT INTO users VALUES (?, ?, ?, ?, ?)', [
         user.id, user.name, password, user.avatar, user.status
       ]);
-      syncToStorage('users', 'bananadb_users');
       return true;
-    } catch (e) { return false; }
+    } catch (e) { 
+      console.error('Failed to save user:', e);
+      return false; 
+    }
   },
 
   verifyUser(username: string, password: string): User | null {
-    const res = alasql('SELECT * FROM users WHERE LOWER(username) = ? AND password = ?', [
-      username.toLowerCase(), password
-    ]) as any[];
-    
-    if (res.length > 0) {
-      const found = res[0];
-      return { id: found.id, name: found.username, avatar: found.avatar, status: found.status };
-    }
+    try {
+      const res = alasql('SELECT * FROM users WHERE LOWER(username) = ? AND password = ?', [
+        username.toLowerCase(), password
+      ]) as any[];
+      
+      if (res.length > 0) {
+        const found = res[0];
+        return { 
+          id: found.id, 
+          name: found.username, 
+          avatar: found.avatar, 
+          status: found.status 
+        };
+      }
+    } catch (e) { console.error('Verify user error:', e); }
     return null;
   },
 
@@ -141,7 +134,6 @@ export const LocalDB = {
       if (updates.status) {
         alasql('UPDATE users SET status = ? WHERE LOWER(username) = ?', [updates.status, username.toLowerCase()]);
       }
-      syncToStorage('users', 'bananadb_users');
       
       const res = alasql('SELECT * FROM users WHERE LOWER(username) = ?', [
         (updates.name || username).toLowerCase()
@@ -153,7 +145,6 @@ export const LocalDB = {
   updatePassword(username: string, newPassword: string) {
     try {
       alasql('UPDATE users SET password = ? WHERE LOWER(username) = ?', [newPassword, username.toLowerCase()]);
-      syncToStorage('users', 'bananadb_users');
       return true;
     } catch (e) { return false; }
   },
@@ -162,69 +153,128 @@ export const LocalDB = {
   saveMessage(chatId: string, msg: Message) {
     try {
       const reactionsJson = msg.reactions ? JSON.stringify(msg.reactions) : null;
-      alasql('INSERT INTO messages VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [
-        msg.id, chatId, msg.text, msg.senderId, msg.timestamp, msg.image || null, msg.audio || null, msg.video || null, msg.isAi || false, reactionsJson
+      const sourcesJson = msg.sources ? JSON.stringify(msg.sources) : null;
+      const stickerPackJson = msg.stickerPack ? JSON.stringify(msg.stickerPack) : null;
+
+      alasql('INSERT INTO messages VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [
+        msg.id, 
+        chatId, 
+        msg.text, 
+        msg.senderId, 
+        msg.timestamp, 
+        msg.image || null, 
+        msg.audio || null, 
+        msg.video || null, 
+        stickerPackJson,
+        sourcesJson,
+        msg.isAi || false,
+        msg.isRead || false,
+        msg.status || 'sent',
+        reactionsJson,
+        msg.translatedText || null
       ]);
-      syncToStorage('messages', 'bananadb_messages');
     } catch (e) {
       console.error('SQL Save Message Error:', e);
     }
   },
 
+  updateMessage(msgId: string, updates: Partial<Message>) {
+    try {
+      if (updates.translatedText !== undefined) {
+        alasql('UPDATE messages SET translatedText = ? WHERE id = ?', [updates.translatedText, msgId]);
+      }
+      if (updates.isRead !== undefined) {
+        alasql('UPDATE messages SET isRead = ? WHERE id = ?', [updates.isRead, msgId]);
+      }
+      if (updates.status !== undefined) {
+        alasql('UPDATE messages SET status = ? WHERE id = ?', [updates.status, msgId]);
+      }
+    } catch (e) {
+      console.error('SQL Update Message Error:', e);
+    }
+  },
+
   getMessages(chatId: string): Message[] {
-    const res = alasql('SELECT * FROM messages WHERE chatId = ? ORDER BY timestamp ASC', [chatId]) as any[];
-    return res.map(m => ({
-      id: m.id,
-      text: m.text,
-      senderId: m.senderId,
-      timestamp: m.timestamp,
-      image: m.image,
-      audio: m.audio,
-      video: m.video,
-      isAi: m.isAi,
-      reactions: m.reactions ? JSON.parse(m.reactions) : []
-    }));
+    try {
+      const res = alasql('SELECT * FROM messages WHERE chatId = ? ORDER BY timestamp ASC', [chatId]) as any[];
+      return res.map(m => ({
+        id: m.id,
+        text: m.text,
+        senderId: m.senderId,
+        timestamp: m.timestamp,
+        image: m.image,
+        audio: m.audio,
+        video: m.video,
+        stickerPack: m.stickerPack ? JSON.parse(m.stickerPack) : undefined,
+        sources: m.sources ? JSON.parse(m.sources) : undefined,
+        isAi: !!m.isAi,
+        isRead: !!m.isRead,
+        status: m.status as any || 'sent',
+        reactions: m.reactions ? JSON.parse(m.reactions) : [],
+        translatedText: m.translatedText
+      }));
+    } catch (e) { return []; }
   },
 
   // --- STICKERS ---
-  saveSticker(url: string) {
-    const id = Date.now().toString();
-    alasql('INSERT INTO stickers VALUES (?, ?)', [id, url]);
-    syncToStorage('stickers', 'bananadb_stickers');
-    return id;
+  saveSticker(url: string, category: string = 'Default') {
+    try {
+      const id = Date.now().toString();
+      alasql('INSERT INTO stickers VALUES (?, ?, ?)', [id, url, category]);
+      return id;
+    } catch (e) { return null; }
+  },
+
+  updateStickerCategory(id: string, category: string) {
+    try {
+      alasql('UPDATE stickers SET category = ? WHERE id = ?', [category, id]);
+      return true;
+    } catch (e) { return false; }
   },
 
   deleteSticker(id: string) {
-    alasql('DELETE FROM stickers WHERE id = ?', [id]);
-    syncToStorage('stickers', 'bananadb_stickers');
-    return true;
+    try {
+      alasql('DELETE FROM stickers WHERE id = ?', [id]);
+      return true;
+    } catch (e) { return false; }
   },
 
-  getStickers(): {id: string, url: string}[] {
-    return alasql('SELECT * FROM stickers') as any[];
+  getStickers(): Sticker[] {
+    try {
+      return alasql('SELECT * FROM stickers') as any[];
+    } catch (e) { return []; }
   },
 
   // --- SESSION ---
   setSession(user: User | null, persistent: boolean = false) {
-    alasql('DELETE FROM app_session');
-    if (user) {
-      alasql('INSERT INTO app_session VALUES (?, ?, ?)', [user.id, persistent, Date.now()]);
-      localStorage.setItem('bananagram_session_meta', JSON.stringify({ userId: user.id, persistent }));
-    } else {
-      localStorage.removeItem('bananagram_session_meta');
-    }
+    try {
+      alasql('DELETE FROM app_session');
+      if (user) {
+        alasql('INSERT INTO app_session VALUES (?, ?, ?)', [user.id, persistent, Date.now()]);
+        localStorage.setItem('bananagram_session_meta', JSON.stringify({ userId: user.id, persistent }));
+      } else {
+        localStorage.removeItem('bananagram_session_meta');
+      }
+    } catch (e) { console.error('Set session error:', e); }
   },
 
   getSession(): User | null {
-    const saved = localStorage.getItem('bananagram_session_meta');
-    if (saved) {
-      const { userId } = JSON.parse(saved);
-      const res = alasql('SELECT * FROM users WHERE id = ?', [userId]) as any[];
-      if (res.length > 0) {
-        const found = res[0];
-        return { id: found.id, name: found.username, avatar: found.avatar, status: found.status };
+    try {
+      const saved = localStorage.getItem('bananagram_session_meta');
+      if (saved) {
+        const { userId } = JSON.parse(saved);
+        const res = alasql('SELECT * FROM users WHERE id = ?', [userId]) as any[];
+        if (res.length > 0) {
+          const found = res[0];
+          return { 
+            id: found.id, 
+            name: found.username, 
+            avatar: found.avatar, 
+            status: found.status 
+          };
+        }
       }
-    }
+    } catch (e) { console.error('Get session error:', e); }
     return null;
   },
 

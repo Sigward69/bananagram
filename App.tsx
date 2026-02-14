@@ -5,206 +5,114 @@ import { ChatWindow } from './components/ChatWindow.tsx';
 import { CallOverlay } from './components/CallOverlay.tsx';
 import { Auth } from './components/Auth.tsx';
 import { Onboarding } from './components/Onboarding.tsx';
-import { Chat, Message, User, ThemeKey, ThemeConfig, CallState, Language, CallType, CallStatus } from './types.ts';
-import { getAiReply, generateBananaArt } from './services/geminiService.ts';
+import { NotificationToast } from './components/NotificationToast.tsx';
+import { SettingsModal } from './components/SettingsModal.tsx';
+import { Chat, Message, User, ThemeKey, ThemeConfig, CallState, Language, CallType, CallStatus, NotificationData } from './types.ts';
+import { getAiReply, generateImage, generateVideo, transcribeAudio, translateText } from './services/geminiService.ts';
 import { LocalDB } from './services/database.ts';
 
 const THEMES: ThemeConfig[] = [
   { 
     id: 'default', 
-    name: 'Midnight', 
+    name: 'Classic', 
     color: '#3390ec', 
-    preview: 'linear-gradient(135deg, #1e293b 0%, #0f172a 100%)',
-    bgStyle: { 
-      background: 'radial-gradient(at 0% 0%, rgba(51, 144, 236, 0.15) 0px, transparent 50%), radial-gradient(at 100% 0%, rgba(30, 41, 59, 0.4) 0px, transparent 50%), radial-gradient(at 50% 100%, rgba(15, 23, 42, 1) 0px, transparent 50%)',
-      backgroundColor: '#0e1621'
-    }
+    preview: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)', 
+    bgStyle: { backgroundColor: '#0e1621', backgroundImage: 'radial-gradient(circle at 50% 50%, #17212b 0%, #0e1621 100%)' } 
   },
   { 
     id: 'banana', 
-    name: 'Golden', 
-    color: '#FDD835', 
-    preview: 'linear-gradient(135deg, #fef08a 0%, #eab308 100%)',
-    bgStyle: { 
-      background: 'radial-gradient(at 10% 10%, rgba(253, 216, 53, 0.15) 0px, transparent 50%), radial-gradient(at 90% 90%, rgba(253, 216, 53, 0.05) 0px, transparent 50%)',
-      backgroundColor: '#121212'
-    }
+    name: 'Banana', 
+    color: '#eab308', 
+    preview: 'linear-gradient(135deg, #422006 0%, #eab308 100%)', 
+    bgStyle: { backgroundColor: '#121212', backgroundImage: 'linear-gradient(to bottom right, #1a1a00, #000000)' } 
   },
   { 
-    id: 'nyan', 
+    id: 'matrix', 
+    name: 'Matrix', 
+    color: '#00ff41', 
+    preview: 'linear-gradient(135deg, #003b00 0%, #00ff41 100%)', 
+    bgStyle: { backgroundColor: '#000000', backgroundImage: 'linear-gradient(0deg, transparent 24%, rgba(0, 255, 65, .03) 25%, rgba(0, 255, 65, .03) 26%, transparent 27%, transparent 74%, rgba(0, 255, 65, .03) 75%, rgba(0, 255, 65, .03) 76%, transparent 77%, transparent), linear-gradient(90deg, transparent 24%, rgba(0, 255, 65, .03) 25%, rgba(0, 255, 65, .03) 26%, transparent 27%, transparent 74%, rgba(0, 255, 65, .03) 75%, rgba(0, 255, 65, .03) 76%, transparent 77%, transparent)', backgroundSize: '30px 30px' } 
+  },
+  { 
+    id: 'cyber', 
     name: 'Cyberpunk', 
-    color: '#ff00ff', 
-    preview: 'linear-gradient(135deg, #4c1d95 0%, #7c3aed 100%)',
-    bgStyle: { 
-      background: 'linear-gradient(rgba(255, 0, 255, 0.05) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 0, 255, 0.05) 1px, transparent 1px), radial-gradient(at 50% 50%, rgba(124, 58, 237, 0.2) 0px, transparent 50%)',
-      backgroundSize: '100px 100px, 100px 100px, 100%',
-      backgroundColor: '#0a0a20'
-    }
+    color: '#f09', 
+    preview: 'linear-gradient(135deg, #2a002a 0%, #f09 100%)', 
+    bgStyle: { backgroundColor: '#1a0b1a', backgroundImage: 'repeating-linear-gradient(45deg, #2b002b 0, #2b002b 2px, #1a0b1a 2px, #1a0b1a 10px)' } 
   },
-  { 
-    id: 'pepe', 
-    name: 'Emerald', 
-    color: '#10b981', 
-    preview: 'linear-gradient(135deg, #064e3b 0%, #059669 100%)',
-    bgStyle: { 
-      background: 'radial-gradient(at 0% 100%, rgba(16, 185, 129, 0.1) 0px, transparent 50%), radial-gradient(at 100% 0%, rgba(6, 78, 59, 0.2) 0px, transparent 50%)',
-      backgroundColor: '#022c22'
-    }
-  },
-  { 
-    id: 'chad', 
-    name: 'Nordic', 
-    color: '#88c0d0', 
-    preview: 'linear-gradient(135deg, #2e3440 0%, #4c566a 100%)',
-    bgStyle: { 
-      background: 'radial-gradient(at 50% 0%, rgba(136, 192, 208, 0.1) 0px, transparent 50%)',
-      backgroundColor: '#2e3440'
-    }
-  },
-  { 
-    id: 'fine', 
-    name: 'Sakura', 
-    color: '#f472b6', 
-    preview: 'linear-gradient(135deg, #831843 0%, #be185d 100%)',
-    bgStyle: { 
-      background: 'radial-gradient(at 0% 0%, rgba(244, 114, 182, 0.1) 0px, transparent 50%), radial-gradient(at 100% 100%, rgba(244, 114, 182, 0.05) 0px, transparent 50%)',
-      backgroundColor: '#2d0a1a'
-    }
-  },
-  { 
-    id: 'doge', 
-    name: 'OLED', 
-    color: '#ffffff', 
-    preview: '#000000',
-    bgStyle: { 
-      background: 'none',
-      backgroundColor: '#000000'
-    }
+  {
+    id: 'space',
+    name: 'Deep Space',
+    color: '#6366f1',
+    preview: 'linear-gradient(135deg, #0f172a 0%, #6366f1 100%)',
+    bgStyle: { backgroundColor: '#0b0f19', backgroundImage: 'radial-gradient(ellipse at top, #1e293b, transparent), radial-gradient(ellipse at bottom, #4338ca, transparent)' }
   }
 ];
 
 const INITIAL_CHATS: Chat[] = [
-  { id: 'banana-bot', name: 'Banana AI', avatar: 'https://api.dicebear.com/7.x/notionists/svg?seed=banana', lastMessage: 'Ask for art! 🍌', lastTimestamp: Date.now(), unreadCount: 0, isOnline: true, type: 'bot' },
-  { id: 'user-1', name: 'Alice Smith', avatar: 'https://picsum.photos/seed/alice/200', lastMessage: 'See you later!', lastTimestamp: Date.now() - 3600000, unreadCount: 0, isOnline: true, type: 'user' },
-  { id: 'group-1', name: 'Dev Team', avatar: 'https://api.dicebear.com/7.x/identicon/svg?seed=dev', lastMessage: 'Meeting at 5', lastTimestamp: Date.now() - 7200000, unreadCount: 2, isOnline: true, type: 'group' }
+  { id: 'banana-bot', name: 'Banana Bot', avatar: 'https://api.dicebear.com/7.x/notionists/svg?seed=banana', lastMessage: 'Supercharged AI 🍌', lastTimestamp: Date.now(), unreadCount: 0, isOnline: true, type: 'bot' },
+  { id: 'user-1', name: 'Alice', avatar: 'https://picsum.photos/seed/alice/200', lastMessage: 'Hey!', lastTimestamp: Date.now() - 3600, unreadCount: 0, isOnline: true, type: 'user' },
 ];
 
 const TRANSLATIONS = {
   en: {
-    settings: "Settings",
-    chats: "Chats",
-    search: "Search",
-    notifications: "Notifications",
-    privacy: "Privacy",
-    appearance: "Appearance",
-    fontSize: "Font Size",
-    language: "Language",
-    logout: "Log Out",
-    edit: "Edit",
-    typing: "typing...",
-    online: "online",
-    placeholder: "Write a message...",
-    login: "Login",
-    register: "Register",
-    username: "Username",
-    password: "Password",
-    rememberMe: "Remember me",
-    profile: "Profile",
-    themes: "Themes",
-    callLimitReached: "Participant limit reached",
-    callApproachingLimit: "Approaching performance limit",
-    general: "General",
-    layout: "Layout",
-    english: "English",
-    russian: "Russian",
-    noAccount: "Don't have an account? Register",
-    hasAccount: "Already have an account? Login",
-    uploadPhoto: "Upload Photo",
-    fillFields: "Please fill all fields",
-    invalidAuth: "Invalid username or password",
-    userExists: "User already exists",
-    stickers: "Stickers",
-    uploadSticker: "Upload Sticker",
-    deleteSticker: "Delete Sticker",
-    wrongCurrentPassword: "Wrong current password",
-    passwordsDoNotMatch: "Passwords do not match",
-    incomingCall: "Incoming Call",
-    acceptAndEnd: "Accept & End Current",
-    holdAndAccept: "Hold & Accept",
-    decline: "Decline",
-    activeCall: "Active Call",
-    onHold: "On Hold",
-    voiceMessage: "Voice Message",
-    videoNote: "Video Note"
+    settings: "Settings", chats: "Chats", search: "Search", typing: "typing...", online: "online", placeholder: "Write a message...",
+    login: "Login", register: "Register", username: "Username", password: "Password", rememberMe: "Remember me",
+    noAccount: "Don't have an account? Register", hasAccount: "Already have an account? Login",
+    fillFields: "Please fill all fields", invalidAuth: "Invalid username or password",
+    userExists: "Username already taken", uploadPhoto: "Upload Photo",
+    sharePack: "Share Stickers", installPack: "Install Pack", sources: "Sources",
+    thinking: "Deep Thinking", fastMode: "Fast Mode", maps: "Maps Grounding",
+    genImage: "Generate Image", genVideo: "Generate Video", transcribe: "Transcribe",
+    aspectRatio: "Ratio", size: "Size",
+    translate: "Translate", showOriginal: "Show Original", autoTranslate: "Auto-translate outgoing",
+    incomingCall: "Incoming Call", acceptAndEnd: "Accept & End", holdAndAccept: "Hold & Accept", decline: "Decline",
+    activeCall: "Active Call", onHold: "On Hold", manageCalls: "Manage Calls",
+    theme: "Theme"
   },
   ru: {
-    settings: "Настройки",
-    chats: "Чаты",
-    search: "Поиск",
-    notifications: "Уведомления",
-    privacy: "Приватность",
-    appearance: "Оформление",
-    fontSize: "Размер шрифта",
-    language: "Язык",
-    logout: "Выйти",
-    edit: "Изм.",
-    typing: "печатает...",
-    online: "в сети",
-    placeholder: "Напишите сообщение...",
-    login: "Вход",
-    register: "Регистрация",
-    username: "Имя пользователя",
-    password: "Пароль",
-    rememberMe: "Запомнить меня",
-    profile: "Профиль",
-    themes: "Темы",
-    callLimitReached: "Лимит участников достигнут",
-    callApproachingLimit: "Близко к лимиту производительности",
-    general: "Общие",
-    layout: "Макет",
-    english: "Английский",
-    russian: "Русский",
-    noAccount: "Нет аккаунта? Регистрация",
-    hasAccount: "Уже есть аккаунт? Войти",
-    uploadPhoto: "Загрузить фото",
-    fillFields: "Пожалуйста, заполните все поля",
-    invalidAuth: "Неверное имя или пароль",
-    userExists: "Пользователь уже существует",
-    stickers: "Стикеры",
-    uploadSticker: "Загрузить стикер",
-    deleteSticker: "Удалить стикер",
-    wrongCurrentPassword: "Неверный текущий пароль",
-    passwordsDoNotMatch: "Пароли не совпадают",
-    incomingCall: "Входящий вызов",
-    acceptAndEnd: "Принять и Завершить",
-    holdAndAccept: "На Удержание и Принять",
-    decline: "Отклонить",
-    activeCall: "Активный вызов",
-    onHold: "На удержании",
-    voiceMessage: "Голосовое сообщение",
-    videoNote: "Видеосообщение"
+    settings: "Настройки", chats: "Чаты", search: "Поиск", typing: "печатает...", online: "в сети", placeholder: "Написать сообщение...",
+    login: "Вход", register: "Регистрация", username: "Имя пользователя", password: "Пароль", rememberMe: "Запомнить меня",
+    noAccount: "Нет аккаунта? Зарегистрироваться", hasAccount: "Уже есть аккаунт? Войти",
+    fillFields: "Пожалуйста, заполните все поля", invalidAuth: "Неверное имя или пароль",
+    userExists: "Имя пользователя уже занято", uploadPhoto: "Загрузить фото",
+    sharePack: "Поделиться", installPack: "Установить", sources: "Источники",
+    thinking: "Глубокое мышление", fastMode: "Быстрый режим", maps: "Карты",
+    genImage: "Создать фото", genVideo: "Создать видео", transcribe: "Транскрипция",
+    aspectRatio: "Соотношение", size: "Размер",
+    translate: "Перевести", showOriginal: "Показать оригинал", autoTranslate: "Авто-перевод исходящих",
+    incomingCall: "Входящий вызов", acceptAndEnd: "Принять и завершить", holdAndAccept: "На удержание и принять", decline: "Отклонить",
+    activeCall: "Активный вызов", onHold: "На удержании", manageCalls: "Управление вызовами",
+    theme: "Тема оформления"
   }
 };
-
-const NOTIFICATION_SOUNDS = [
-  { id: 'default', name: 'Standard', url: '/sounds/default.mp3' },
-  { id: 'banana', name: 'Banana!', url: '/sounds/banana.mp3' },
-  { id: 'digital', name: 'Digital', url: '/sounds/digital.mp3' }
-];
 
 const App: React.FC = () => {
   const initialUser = useMemo(() => LocalDB.getSession(), []);
   const [currentUser, setCurrentUser] = useState<User | null>(initialUser);
   const [isLoggedIn, setIsLoggedIn] = useState(!!initialUser);
+  const [showOnboarding, setShowOnboarding] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
   const [settings, setSettings] = useState(() => {
     const saved = localStorage.getItem('bananagram_settings');
-    return saved ? JSON.parse(saved) : { theme: 'default', fontSize: 14, language: 'ru', soundId: 'default' };
+    // Ensure default theme is valid
+    const defaultSettings = { theme: 'default', fontSize: 14, language: 'ru', soundId: 'default', thinking: false, fastMode: false, useMaps: false, autoTranslate: false };
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      // Fallback if saved theme id doesn't exist anymore
+      if (!THEMES.find(t => t.id === parsed.theme)) parsed.theme = 'default';
+      return parsed;
+    }
+    return defaultSettings;
   });
   const [activeChatId, setActiveChatId] = useState<string>(INITIAL_CHATS[0].id);
   const [messages, setMessages] = useState<Message[]>([]);
   const [chats, setChats] = useState<Chat[]>(INITIAL_CHATS);
   const [isTyping, setIsTyping] = useState(false);
+  const [notification, setNotification] = useState<NotificationData | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
   
+  // Call state
   const [call, setCall] = useState<CallState & { participants?: number }>({ 
     isActive: false, 
     type: 'voice', 
@@ -214,57 +122,144 @@ const App: React.FC = () => {
   });
   const [waitingCall, setWaitingCall] = useState<(CallState & { participants?: number }) | null>(null);
   const [onHoldCall, setOnHoldCall] = useState<(CallState & { participants?: number }) | null>(null);
-  
-  useEffect(() => {
-    setMessages(LocalDB.getMessages(activeChatId));
-  }, [activeChatId]);
 
-  useEffect(() => {
-    localStorage.setItem('bananagram_settings', JSON.stringify(settings));
-  }, [settings]);
+  useEffect(() => { setMessages(LocalDB.getMessages(activeChatId)); }, [activeChatId]);
+  useEffect(() => { localStorage.setItem('bananagram_settings', JSON.stringify(settings)); }, [settings]);
 
+  const t = useMemo(() => TRANSLATIONS[settings.language as Language], [settings.language]);
   const activeChat = chats.find(c => c.id === activeChatId) || chats[0];
   const activeTheme = THEMES.find(t => t.id === settings.theme) || THEMES[0];
-  const t = useMemo(() => TRANSLATIONS[settings.language as Language], [settings.language]);
 
-  const handleSendMessage = useCallback(async (text: string, image?: string, audio?: string, video?: string) => {
-    if (!text.trim() && !image && !audio && !video) return;
-    const newMessage: Message = { id: Date.now().toString(), text, senderId: 'me', timestamp: Date.now(), image, audio, video };
-    LocalDB.saveMessage(activeChatId, newMessage);
+  const triggerNotification = useCallback((chat: Chat, text: string) => {
+    setNotification({
+      id: Date.now().toString(),
+      chatId: chat.id,
+      title: chat.name,
+      body: text,
+      avatar: chat.avatar
+    });
+  }, []);
+
+  const handleUpdateUser = useCallback((name: string, avatar?: string) => {
+    if (!currentUser) return;
+    const updated = LocalDB.updateUser(currentUser.name, { name, avatar });
+    if (updated) {
+      setCurrentUser(updated);
+      LocalDB.setSession(updated, LocalDB.isPersistent());
+    }
+  }, [currentUser]);
+
+  const handleSendMessage = useCallback(async (
+    text: string, 
+    image?: string, 
+    audio?: string, 
+    video?: string, 
+    options: { stickerPack?: any, forceAi?: boolean } = {}
+  ) => {
+    if (!text.trim() && !image && !audio && !video && !options.stickerPack) return;
+    
+    let processedText = text;
+    if (settings.autoTranslate && text.trim()) {
+      const target = settings.language === 'ru' ? 'English' : 'Russian';
+      processedText = await translateText(text, target);
+    }
+
+    const newMessageId = Date.now().toString();
+    const newMessage: Message = { 
+      id: newMessageId, 
+      text: processedText, 
+      senderId: 'me', 
+      timestamp: Date.now(), 
+      status: 'sending',
+      image, 
+      audio, 
+      video, 
+      stickerPack: options.stickerPack 
+    };
+    
     setMessages(prev => [...prev, newMessage]);
-    
-    let lastMsgText = text || 'Media';
-    if (audio) lastMsgText = t.voiceMessage;
-    if (video) lastMsgText = t.videoNote;
-    
-    setChats(prev => prev.map(c => c.id === activeChatId ? { ...c, lastMessage: lastMsgText, lastTimestamp: Date.now() } : c));
+    setChats(prev => prev.map(c => c.id === activeChatId ? { ...c, lastMessage: processedText || 'Media', lastTimestamp: Date.now() } : c));
 
-    if (activeChat.type === 'bot' && (text || image)) {
+    // Simulate lifecycle
+    setTimeout(async () => {
+      // Transition to 'sent'
+      LocalDB.saveMessage(activeChatId, newMessage);
+      setMessages(prev => prev.map(m => m.id === newMessageId ? { ...m, status: 'sent' as const } : m));
+      
+      setTimeout(() => {
+        setMessages(prev => prev.map(m => m.id === newMessageId ? { ...m, status: 'delivered' as const } : m));
+        LocalDB.updateMessage(newMessageId, { status: 'delivered' });
+
+        if (activeChat.type === 'bot') {
+           setTimeout(() => {
+            setMessages(prev => prev.map(m => m.id === newMessageId ? { ...m, status: 'read' as const, isRead: true } : m));
+            LocalDB.updateMessage(newMessageId, { status: 'read', isRead: true });
+           }, 500);
+        }
+      }, 400);
+    }, 100);
+
+    if (activeChat.type === 'bot' || options.forceAi) {
       setIsTyping(true);
-      const reply = await getAiReply([], text || "Banana Art Request");
-      const botMsg = { id: (Date.now() + 1).toString(), text: reply, senderId: activeChatId, timestamp: Date.now(), isAi: true };
+      const history = messages.slice(-5).map(m => ({ 
+        role: m.senderId === 'me' ? 'user' : 'model', 
+        parts: [{ text: m.text }] 
+      }));
+
+      const reply = await getAiReply(history, processedText || "What do you see?", { 
+        thinking: settings.thinking, 
+        fast: settings.fastMode, 
+        useMaps: settings.useMaps,
+        image,
+        video
+      });
+
+      const botMsg: Message = { 
+        id: (Date.now() + 1).toString(), 
+        text: reply.text, 
+        senderId: activeChatId, 
+        timestamp: Date.now(), 
+        isAi: true,
+        status: 'read', 
+        isRead: true,
+        sources: reply.sources 
+      };
       LocalDB.saveMessage(activeChatId, botMsg);
       setMessages(prev => [...prev, botMsg]);
       setIsTyping(false);
-    }
-  }, [activeChatId, activeChat, t]);
 
-  const handleAuth = (user: User, rememberMe: boolean) => {
-    setCurrentUser(user);
-    setIsLoggedIn(true);
-    LocalDB.setSession(user, rememberMe);
+      triggerNotification(activeChat, reply.text);
+    }
+  }, [activeChatId, activeChat, settings, messages, triggerNotification]);
+
+  const handleTranslateMessage = useCallback(async (msgId: string) => {
+    const msg = messages.find(m => m.id === msgId);
+    if (!msg || msg.translatedText) return;
+
+    const target = settings.language === 'ru' ? 'Russian' : 'English';
+    const translated = await translateText(msg.text, target);
+    
+    LocalDB.updateMessage(msgId, { translatedText: translated });
+    setMessages(prev => prev.map(m => m.id === msgId ? { ...m, translatedText: translated } : m));
+  }, [messages, settings.language]);
+
+  const handleAuth = (user: User, rememberMe: boolean, isNewUser: boolean) => { 
+    setCurrentUser(user); 
+    setIsLoggedIn(true); 
+    LocalDB.setSession(user, rememberMe); 
+    if (isNewUser) {
+      setShowOnboarding(true);
+    }
   };
 
   const startCall = (type: CallType) => {
-    const mockParticipants = type === 'group' ? 5 : 2;
-    const newCall: CallState & { participants?: number } = { 
+    const newCall = { 
       isActive: true, 
       type, 
       status: 'dialing' as CallStatus, 
       chatId: activeChatId, 
-      participants: mockParticipants 
+      participants: type === 'group' ? 3 : 1 
     };
-    
     if (call.isActive) {
       setWaitingCall(newCall);
     } else {
@@ -274,7 +269,6 @@ const App: React.FC = () => {
 
   const handleAcceptWaiting = (endCurrent: boolean) => {
     if (!waitingCall) return;
-
     if (endCurrent) {
       setCall({ ...waitingCall, status: 'connected' });
       setWaitingCall(null);
@@ -285,8 +279,6 @@ const App: React.FC = () => {
       setWaitingCall(null);
     }
   };
-
-  const handleDeclineWaiting = () => setWaitingCall(null);
 
   const handleSwitchCalls = () => {
     if (!onHoldCall) return;
@@ -305,66 +297,65 @@ const App: React.FC = () => {
     }
   };
 
-  const handleAuthUpdate = useCallback((updates: Partial<User>) => {
-    if (!currentUser) return;
-    const updated = LocalDB.updateUser(currentUser.name, updates);
-    if (updated) {
-      setCurrentUser(updated);
-      LocalDB.setSession(updated, LocalDB.isPersistent());
-    }
-  }, [currentUser]);
-
-  const handleUpdatePassword = useCallback((newPass: string) => {
-    if (!currentUser) return;
-    LocalDB.updatePassword(currentUser.name, newPass);
-  }, [currentUser]);
-
-  const currentUserPassword = useMemo(() => {
-    if (!currentUser) return undefined;
-    const users = LocalDB.getUsers();
-    return users[currentUser.name.toLowerCase()]?.password;
-  }, [currentUser]);
-
   if (!isLoggedIn) return <Auth t={t} onAuth={handleAuth} />;
 
   return (
     <div className="flex w-full h-full bg-[#0e1621] overflow-hidden select-none relative text-white" style={{ fontSize: `${settings.fontSize}px` }}>
-      <div className="w-80 md:w-96 flex-shrink-0 flex flex-col bg-[#17212b] border-r border-[#0e1621] z-20">
-        <Sidebar 
-          chats={chats} 
-          activeChatId={activeChatId} 
-          onChatSelect={setActiveChatId}
-          currentUser={currentUser!}
-          currentUserPassword={currentUserPassword}
-          onUpdateUser={handleAuthUpdate}
-          onUpdatePassword={handleUpdatePassword}
-          notificationSounds={NOTIFICATION_SOUNDS}
-          selectedSoundId={settings.soundId || 'default'}
-          onSoundSelect={(soundId) => setSettings(s => ({ ...s, soundId }))}
+      {showOnboarding && <Onboarding onComplete={() => setShowOnboarding(false)} t={t} />}
+      
+      {showSettings && currentUser && (
+        <SettingsModal 
+          user={currentUser}
+          onClose={() => setShowSettings(false)}
+          onUpdateUser={handleUpdateUser}
+          settings={settings}
+          onUpdateSettings={(upd) => setSettings(s => ({ ...s, ...upd }))}
           themes={THEMES}
-          currentTheme={settings.theme as ThemeKey}
-          onThemeSelect={(theme) => setSettings(s => ({ ...s, theme }))}
-          onLanguageChange={(language) => setSettings(s => ({ ...s, language }))}
-          language={settings.language as Language}
-          fontSize={settings.fontSize}
-          onFontSizeChange={(fontSize) => setSettings(s => ({ ...s, fontSize }))}
           t={t}
           onLogout={() => { setIsLoggedIn(false); LocalDB.clearSession(); }}
         />
+      )}
+      
+      <div className="w-80 md:w-96 flex-shrink-0 flex flex-col bg-[#17212b] border-r border-[#0e1621] z-20">
+        <div className="p-4 border-b border-white/5 bg-[#17212b]">
+          <input 
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={t.search}
+            className="w-full bg-[#0e1621] text-white p-3 rounded-xl outline-none border border-white/5 focus:border-[#3390ec] transition-colors"
+          />
+        </div>
+
+        <div className="flex-grow overflow-hidden relative">
+          <Sidebar 
+            chats={chats} activeChatId={activeChatId} onChatSelect={setActiveChatId} currentUser={currentUser!}
+            themes={THEMES} currentTheme={settings.theme as ThemeKey} 
+            onThemeSelect={(theme) => setSettings(s => ({ ...s, theme }))}
+            t={t} onLogout={() => { setIsLoggedIn(false); LocalDB.clearSession(); }}
+            settings={settings} onUpdateSettings={(upd) => setSettings(s => ({ ...s, ...upd }))}
+            onOpenSettings={() => setShowSettings(true)}
+          />
+        </div>
       </div>
 
       <div className="flex-grow flex flex-col relative overflow-hidden z-10" style={activeTheme.bgStyle}>
-        <div className="absolute inset-0 opacity-30 pointer-events-none bg-[url('https://www.transparenttextures.com/patterns/dark-matter.png')]"></div>
         <ChatWindow 
-          chat={activeChat} 
-          messages={messages} 
-          onSendMessage={handleSendMessage}
+          chat={activeChat} messages={messages} onSendMessage={handleSendMessage}
+          onTranslateMessage={handleTranslateMessage}
           onStartCall={startCall}
-          isTyping={isTyping}
-          theme={activeTheme}
-          t={t}
+          isTyping={isTyping} theme={activeTheme} t={t}
+          settings={settings}
         />
       </div>
+
+      {notification && (
+        <NotificationToast 
+          notification={notification} 
+          onClose={() => setNotification(null)} 
+          onClick={(cid) => { setActiveChatId(cid); setNotification(null); }}
+        />
+      )}
 
       {call.isActive && (
         <CallOverlay 
@@ -373,11 +364,12 @@ const App: React.FC = () => {
           onHoldChat={onHoldCall ? (chats.find(c => c.id === onHoldCall.chatId) || activeChat) : undefined}
           currentUser={currentUser!} 
           type={call.type} 
+          theme={activeTheme}
           initialParticipants={call.participants}
           t={t}
           onEndCall={handleEndActiveCall}
           onAcceptWaiting={handleAcceptWaiting}
-          onDeclineWaiting={handleDeclineWaiting}
+          onDeclineWaiting={() => setWaitingCall(null)}
           onSwitchCalls={handleSwitchCalls}
           onSimulateCall={() => {
             const randomChat = chats.find(c => c.id !== call.chatId && c.type !== 'bot') || chats[1];

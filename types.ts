@@ -1,14 +1,28 @@
 
+export type MessageStatus = 'sending' | 'sent' | 'delivered' | 'read';
+
+export interface Sticker {
+  id: string;
+  url: string;
+  category: string;
+}
+
 export interface Message {
   id: string;
   text: string;
   senderId: string;
   timestamp: number;
   isAi?: boolean;
+  isThinking?: boolean;
+  isRead?: boolean; // Deprecated in favor of status
+  status?: MessageStatus;
   image?: string; // Base64 or URL
   audio?: string; // Base64 audio data
   video?: string; // Base64 video data
+  stickerPack?: { name: string; stickers: string[] }; 
+  sources?: { uri: string; title: string }[]; 
   reactions?: { emoji: string; count: number; me: boolean }[];
+  translatedText?: string; // Optional field for translated content
 }
 
 export interface Chat {
@@ -29,7 +43,7 @@ export interface User {
   status: string;
 }
 
-export type ThemeKey = 'default' | 'doge' | 'fine' | 'nyan' | 'chad' | 'pepe' | 'banana';
+export type ThemeKey = 'default' | 'banana' | 'matrix' | 'cyber' | 'space';
 
 export interface ThemeConfig {
   id: ThemeKey;
@@ -52,3 +66,11 @@ export interface CallState {
 }
 
 export type Language = 'en' | 'ru';
+
+export interface NotificationData {
+  id: string;
+  chatId: string;
+  title: string;
+  body: string;
+  avatar: string;
+}
