@@ -1,0 +1,81 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Permissions-Policy" content="display-capture=self">
+    <title>BANANAGRAM</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #0e1621;
+            color: #ffffff;
+            user-select: none;
+        }
+        #title-bar {
+            -webkit-app-region: drag;
+            height: 32px;
+            background: #17212b;
+            display: flex;
+            align-items: center;
+            padding-left: 12px;
+            font-size: 12px;
+            color: #ffffff;
+            border-bottom: 1px solid #0e1621;
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            z-index: 9999;
+        }
+        .no-drag {
+            -webkit-app-region: no-drag;
+        }
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255,255,255,0.1);
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(255,255,255,0.2);
+        }
+        .app-container {
+            padding-top: 32px;
+            height: 100vh;
+            display: flex;
+            background-color: #0e1621;
+        }
+        * {
+            color: inherit;
+        }
+    </style>
+<script type="importmap">
+{
+  "imports": {
+    "react": "https://esm.sh/react@^19.2.4",
+    "react-dom/": "https://esm.sh/react-dom@^19.2.4/",
+    "react/": "https://esm.sh/react@^19.2.4/",
+    "@google/genai": "https://esm.sh/@google/genai@^1.41.0",
+    "alasql": "https://esm.sh/alasql@^4.5.1"
+  }
+}
+</script>
+</head>
+<body>
+    <div id="title-bar">
+        <span>BANANAGRAM</span>
+    </div>
+    <div id="root" class="app-container"></div>
+</body>
+</html>

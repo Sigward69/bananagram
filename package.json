@@ -1,0 +1,25 @@
+
+{
+  "name": "geminigram-desktop",
+  "version": "1.0.0",
+  "description": "Telegram-style messenger with Gemini AI integration",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --windows"
+  },
+  "dependencies": {
+    "@google/genai": "^1.41.0"
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.geminigram.app",
+    "win": {
+      "target": "nsis",
+      "icon": "icon.ico"
+    }
+  }
+}
